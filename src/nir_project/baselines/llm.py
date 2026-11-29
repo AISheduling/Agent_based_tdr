@@ -85,7 +85,6 @@ class OpenAICompatibleClient:
             if resp.usage is not None:
                 prompt_tokens += int(resp.usage.prompt_tokens)
                 completion_tokens += int(resp.usage.completion_tokens)
-            # A cut-off answer (`length`) will be cut off again: retrying only burns tokens.
             if text.strip() or finish == "length":
                 break
         return Completion(

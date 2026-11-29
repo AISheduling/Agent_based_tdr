@@ -5,7 +5,6 @@ Left out on purpose:
 - `ttk`, `schedule_row`, `zone`, `note`: source locators and the template's own order.
 
 Operations are shuffled with the seed: the order in the family file is almost a topological order
-(a chain in file order already scores recall 1.0 with precision 0.82-0.95).
 """
 
 from __future__ import annotations
@@ -44,7 +43,7 @@ class Package:
     title: str
     scope: str
     conditions: tuple[Condition, ...]
-    external_inputs: tuple[str, ...]  # human-readable names of what arrives from outside
+    external_inputs: tuple[str, ...]
     operations: tuple[OperationView, ...]
     seed: int
 

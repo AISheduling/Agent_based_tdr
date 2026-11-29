@@ -61,7 +61,7 @@ def main(argv: list[str] | None = None) -> int:
     seed = settings.seed if args.seed is None else args.seed
     try:
         family = load_family(args.family, DEFAULT_SOURCES if DEFAULT_SOURCES.exists() else None)
-    except (ValueError, OSError) as exc:  # FormatError is a ValueError
+    except (ValueError, OSError) as exc:
         print(f"error: cannot load {args.family}: {exc}", file=sys.stderr)
         return 2
     reference_report = check_family(family)
@@ -76,7 +76,7 @@ def main(argv: list[str] | None = None) -> int:
         return 2
     try:
         instance = make_instance(family, _params(args.param))
-    except ValueError as exc:  # unknown parameter name
+    except ValueError as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 2
     package = build_package(instance, load_family_meta(args.family), seed)

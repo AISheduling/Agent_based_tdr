@@ -1,6 +1,6 @@
 """Configuration read from the environment and `.env`.
 
-Every value that differs between machines lives here and in `.env.example`.
+Every value that differs between machines lives here
 A wrong value fails at start, not in the middle of a run.
 """
 
