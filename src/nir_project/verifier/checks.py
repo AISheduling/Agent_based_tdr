@@ -182,9 +182,6 @@ def check_graph(
     return Report(tuple(issues))
 
 
-# --- reference checks ----------------------------------------------------------------------------
-
-
 def _check_static(family: Family) -> list[Issue]:
     """Checks that do not depend on parameter values."""
     issues: list[Issue] = []
@@ -315,7 +312,6 @@ def _check_states(inst: Instance) -> list[Issue]:
     ext_in = {e.id for e in fam.external_inputs}
     produces: dict[str, tuple[str, ...]] = {o.id: o.produces for o in inst.operations}
     produces.update({e.id: e.produces for e in fam.external_inputs})
-    # consumers: active operations (with requires_if resolved) and external outputs
     requires: dict[str, tuple[str, ...]] = {o.id: inst.required_states(o) for o in inst.operations}
     requires.update({e.id: e.requires for e in fam.external_outputs})
 

@@ -203,11 +203,11 @@ def _external(raw: Any) -> External:
     )
 
 
-def parse_sources(raw: Mapping[str, Any]) -> dict[str, Source]:
+def parse_sources(raw: Mapping[str, Any], where: str = "sources.yaml") -> dict[str, Source]:
     """Parse the source registry (`data/sources.yaml`)."""
     registry: dict[str, Source] = {}
-    for item in _list(_req(raw, "sources", "sources.yaml"), "sources.yaml: sources"):
-        sid = str(_req(item, "id", "sources.yaml: sources[]"))
+    for item in _list(_req(raw, "sources", where), f"{where}: sources"):
+        sid = str(_req(item, "id", f"{where}: sources[]"))
         registry[sid] = Source(id=sid, role=str(item.get("role", "")))
     return registry
 
@@ -267,7 +267,7 @@ def _load_yaml(path: Path) -> Mapping[str, Any]:
 
 
 def load_sources(path: Path) -> dict[str, Source]:
-    return parse_sources(_load_yaml(path))
+    return parse_sources(_load_yaml(path), where=str(path))
 
 
 def load_family(family_dir: Path, sources_path: Path | None = None) -> Family:

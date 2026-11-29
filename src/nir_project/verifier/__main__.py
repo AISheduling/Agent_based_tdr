@@ -142,7 +142,7 @@ def main(argv: list[str] | None = None) -> int:
         if args.command == "family":
             return _run_family(args.dirs, sources)
         return _run_graph(args, sources)
-    except (UsageError, ValueError, OSError) as exc:  # FormatError is a ValueError
+    except (UsageError, ValueError, OSError) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 2
 
