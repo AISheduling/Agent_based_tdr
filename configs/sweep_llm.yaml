@@ -9,5 +9,3 @@ families:
 seeds: [1, 2, 3]
 stage: baseline
 pr: ""
-# L1 has no documents, so every mandatory edge lacks a source: not a reason to call it invalid.
-allowed_codes: [no_source]

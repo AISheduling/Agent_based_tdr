@@ -9,6 +9,11 @@ metrics) and `summary.csv` (mean per family and the macro mean over families).
 
 Families are weighted equally in the macro mean: flat_roof has 8 instances and monolithic_floor 1,
 and the 8 roof instances are variants of one template, not independent packages.
+
+A method gets a `Task` with only what it may see; the family instance and its reference stay in
+the runner (`Job`). Validity is reported as two separate measures, so methods with and without
+documents compare on the same terms: `structurally_valid` (the graph is a usable schedule) and
+`justified` (every mandatory edge has a basis and a source with a locator).
 """
 
 from __future__ import annotations
@@ -25,12 +30,14 @@ from dataclasses import dataclass, field
 from itertools import combinations
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlparse
+from urllib.request import url2pathname
 
 import mlflow
 import yaml
 from dotenv import load_dotenv
 
-from nir_project.baselines.methods import Method, Task
+from nir_project.baselines.methods import Method, Task, public_meta
 from nir_project.baselines.package import build_package, load_family_meta
 from nir_project.config import Settings, load_settings
 from nir_project.pipeline import current_commit
@@ -48,7 +55,16 @@ SUMMARY_METRICS = (
     "independence_kept",
     "fp_on_non_relation",
     "unknown_pairs",
-    "valid",
+    "structurally_valid",
+    "justified",
+)
+# Issue codes that make a graph unusable as a schedule.
+STRUCTURAL_CODES = frozenset(
+    {"cycle", "unknown_operation", "uncovered_operation", "edge_unknown_operation", "invalid_type"}
+)
+# Issue codes that leave a mandatory edge without a basis or a checkable source.
+JUSTIFICATION_CODES = frozenset(
+    {"invalid_basis", "no_basis", "weak_basis", "no_source", "no_locator", "expert_locator"}
 )
 
 
@@ -61,9 +77,6 @@ class SweepConfig:
     method_config: Path | None = None
     stage: str = "baseline"
     pr: str = ""
-    # Error codes that do not make an answer invalid for this method (L1 has no documents, so
-    # every mandatory edge lacks a source by construction).
-    allowed_codes: tuple[str, ...] = ()
 
     @classmethod
     def from_yaml(cls, path: Path) -> SweepConfig:
@@ -77,7 +90,6 @@ class SweepConfig:
             method_config=Path(raw["method_config"]) if raw.get("method_config") else None,
             stage=str(raw.get("stage", "baseline")),
             pr=str(raw.get("pr") or ""),
-            allowed_codes=tuple(str(c) for c in raw.get("allowed_codes") or ()),
         )
 
 
@@ -90,36 +102,59 @@ class ItemResult:
     metrics: dict[str, float] = field(default_factory=dict)
     issues: dict[str, int] = field(default_factory=dict)
     error: str = ""  # the method raised; no metrics
+    rescore: str = ""  # command that re-scores the saved answer without calling the method
+
+
+@dataclass(frozen=True)
+class Job:
+    """One (instance, seed): the task for the method and what only the runner may see."""
+
+    family_dir: Path
+    instance: Instance
+    task: Task
 
 
 def independence(reference: Graph, predicted: Graph) -> tuple[int, int]:
-    """(incomparable reference pairs, how many of them the answer leaves unordered).
+    """(pairs the reference settles as not mandatory, how many of them the answer leaves unordered).
+
+    A pair counts only if no mandatory or `unknown` reference edge orders it either way: pairs whose
+    order is not established are left out, as in the mask of the main score (ADR 0001). If a
+    disputed edge is confirmed, its pairs stay out; if it is dropped, they become settled and count.
 
     The reference partial orders are close to total (82-95 % of pairs ordered), so recall alone
     barely separates methods; the few parallel pairs are where technology and dispatch order part.
     """
     vocab = reference.operations
-    ref = transitive_closure((e.src, e.dst) for e in reference.edges if e.type == "mandatory")
+    possible = transitive_closure(
+        (e.src, e.dst)
+        for e in reference.edges
+        if e.type in ("mandatory", "unknown") and e.src in vocab and e.dst in vocab
+    )
+    allowed = vocab & predicted.operations
     pred = transitive_closure(
         (e.src, e.dst)
         for e in predicted.edges
-        if e.type == "mandatory" and e.src in vocab and e.dst in vocab
+        if e.type == "mandatory" and e.src in allowed and e.dst in allowed
     )
     free = [
-        (a, b) for a, b in combinations(sorted(vocab), 2) if (a, b) not in ref and (b, a) not in ref
+        (a, b)
+        for a, b in combinations(sorted(vocab), 2)
+        if (a, b) not in possible and (b, a) not in possible
     ]
     kept = sum(1 for a, b in free if (a, b) not in pred and (b, a) not in pred)
     return len(free), kept
 
 
-def iter_tasks(families: Sequence[Path], seeds: Sequence[int]) -> Iterator[Task]:
+def iter_jobs(families: Sequence[Path], seeds: Sequence[int]) -> Iterator[Job]:
     sources = DEFAULT_SOURCES if DEFAULT_SOURCES.exists() else None
     for family_dir in families:
         family = load_family(family_dir, sources)
-        meta = load_family_meta(family_dir)
+        raw = load_family_meta(family_dir)
+        meta = public_meta(raw)
         for instance in enumerate_instances(family):
             for seed in seeds:
-                yield Task(instance, build_package(instance, meta, seed), meta)
+                task = Task(build_package(instance, raw, seed), meta)
+                yield Job(family_dir, instance, task)
 
 
 def _non_relations(instance: Instance) -> list[tuple[str, str]]:
@@ -128,12 +163,10 @@ def _non_relations(instance: Instance) -> list[tuple[str, str]]:
     ]
 
 
-def evaluate(
-    task: Task, graph: Graph, allowed_codes: Sequence[str]
-) -> tuple[dict[str, float], dict[str, int]]:
+def evaluate(instance: Instance, graph: Graph) -> tuple[dict[str, float], dict[str, int]]:
     """Verifier metrics plus the independence and validity measures of the runner."""
-    reference = reference_graph(task.instance)
-    verdict = verify_graph(reference, graph, _non_relations(task.instance))
+    reference = reference_graph(instance)
+    verdict = verify_graph(reference, graph, _non_relations(instance))
     issues = dict(Counter(i.code for i in verdict.report.errors))
     free, kept = independence(reference, graph)
     metrics = {k: float(v) for k, v in verdict.metrics.as_dict().items()}
@@ -141,13 +174,33 @@ def evaluate(
         {
             "edges": float(len(graph.edges)),
             "errors": float(sum(issues.values())),
-            "errors_counted": float(sum(n for c, n in issues.items() if c not in allowed_codes)),
-            "valid": float(all(c in allowed_codes for c in issues)),
-            "incomparable_pairs": float(free),
+            "structurally_valid": float(not STRUCTURAL_CODES & set(issues)),
+            "justified": float(not JUSTIFICATION_CODES & set(issues)),
+            "independent_pairs": float(free),
             "independence_kept": kept / free if free else 1.0,
         }
     )
     return metrics, issues
+
+
+def _local_path(uri: str) -> str:
+    """A `file:` artifact URI as a local path; any other URI unchanged."""
+    parsed = urlparse(uri)
+    return url2pathname(parsed.path) if parsed.scheme == "file" else uri
+
+
+def rescore_command(job: Job, answer_path: str) -> str:
+    params = " ".join(f"--param {k}={int(v)}" for k, v in sorted(job.instance.params.items()))
+    return " ".join(
+        part
+        for part in (
+            "python -m nir_project.verifier graph",
+            job.family_dir.as_posix(),
+            answer_path,
+            params,
+        )
+        if part
+    )
 
 
 def _flat_params(params: Mapping[str, Any], prefix: str = "") -> dict[str, str]:
@@ -187,23 +240,23 @@ def run_sweep(
         if cfg.method_config is not None:
             mlflow.log_artifact(str(cfg.method_config))
 
-        tasks = list(iter_tasks(cfg.families, cfg.seeds))[:limit]
-        for n, task in enumerate(tasks, 1):
-            inst = task.instance
-            item = ItemResult(inst.family.name, inst.label, task.package.seed)
+        jobs = list(iter_jobs(cfg.families, cfg.seeds))[:limit]
+        for n, job in enumerate(jobs, 1):
+            inst = job.instance
+            item = ItemResult(inst.family.name, inst.label, job.task.package.seed)
             with mlflow.start_run(run_name=f"{inst.label}-s{item.seed}", nested=True) as child:
                 item.run_id = str(child.info.run_id)
                 mlflow.set_tags({**tags, "dataset": inst.family.name, "instance": inst.label})
                 mlflow.log_params({**method_params, "seed": item.seed, "instance": inst.label})
                 try:
-                    out = method.predict(task)
+                    out = method.predict(job.task)
                 except Exception as exc:  # one failed call must not lose the whole sweep
                     item.error = f"{type(exc).__name__}: {exc}"
                     mlflow.set_tag("error", item.error[:500])
-                    log(f"[{n}/{len(tasks)}] {inst.label} s{item.seed}: FAILED {item.error}")
+                    log(f"[{n}/{len(jobs)}] {inst.label} s{item.seed}: FAILED {item.error}")
                     items.append(item)
                     continue
-                item.metrics, item.issues = evaluate(task, out.graph, cfg.allowed_codes)
+                item.metrics, item.issues = evaluate(inst, out.graph)
                 item.metrics.update({k: float(v) for k, v in out.cost.items()})
                 item.metrics["parse_problems"] = float(len(out.problems))
                 mlflow.log_metrics(item.metrics)
@@ -215,11 +268,15 @@ def run_sweep(
                     )
                     (Path(tmp) / "issues.yaml").write_text(issues_text, encoding="utf-8")
                     mlflow.log_artifacts(tmp)
+                if "answer.yaml" in out.artifacts:
+                    answer = _local_path(mlflow.get_artifact_uri("answer.yaml"))
+                    item.rescore = rescore_command(job, answer)
+                    mlflow.set_tag("rescore", item.rescore)
                 m = item.metrics
                 log(
-                    f"[{n}/{len(tasks)}] {inst.label} s{item.seed}: recall={m['recall']:.3f} "
+                    f"[{n}/{len(jobs)}] {inst.label} s{item.seed}: recall={m['recall']:.3f} "
                     f"precision={m['precision']:.3f} indep={m['independence_kept']:.2f} "
-                    f"valid={int(m['valid'])}"
+                    f"structural={int(m['structurally_valid'])} justified={int(m['justified'])}"
                 )
             items.append(item)
 
@@ -276,12 +333,23 @@ def write_results(
     with (out_dir / "items.csv").open("w", encoding="utf-8", newline="") as fh:
         writer = csv.writer(fh)
         writer.writerow(
-            ["commit", "config", "family", "instance", "seed", "run_id", "error", *metric_keys]
+            [
+                "commit",
+                "config",
+                "family",
+                "instance",
+                "seed",
+                "run_id",
+                "error",
+                *metric_keys,
+                "rescore",
+            ]
         )
         for i in items:
             writer.writerow(
                 [commit, config_path.as_posix(), i.family, i.instance, i.seed, i.run_id, i.error]
                 + [i.metrics.get(k, "") for k in metric_keys]
+                + [i.rescore]
             )
     with (out_dir / "summary.csv").open("w", encoding="utf-8", newline="") as fh:
         keys = list(summary[0]) if summary else []
@@ -321,10 +389,11 @@ def main(argv: list[str] | None = None) -> int:
     cfg = SweepConfig.from_yaml(args.config)
 
     if args.dry_run:
-        tasks = list(iter_tasks(cfg.families, cfg.seeds))[: args.limit]
-        for t in tasks:
-            print(f"{t.instance.label} seed={t.package.seed} ops={len(t.package.operations)}")
-        print(f"{len(tasks)} task(s)")
+        jobs = list(iter_jobs(cfg.families, cfg.seeds))[: args.limit]
+        for j in jobs:
+            ops = len(j.task.package.operations)
+            print(f"{j.instance.label} seed={j.task.package.seed} ops={ops}")
+        print(f"{len(jobs)} task(s)")
         return 0
 
     method = build_method(cfg, settings)
@@ -345,7 +414,8 @@ def main(argv: list[str] | None = None) -> int:
             f"  {row['family']:18} runs={row['runs']:3} failed={row['failed']} "
             f"recall={row['recall_mean']:.3f} precision={row['precision_mean']:.3f} "
             f"budget_ok={row['fp_budget_ok_mean']:.2f} indep={row['independence_kept_mean']:.2f} "
-            f"valid={row['valid_mean']:.2f}"
+            f"structural={row['structurally_valid_mean']:.2f} "
+            f"justified={row['justified_mean']:.2f}"
         )
     return 0
 

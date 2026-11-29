@@ -15,7 +15,7 @@ from nir_project.baselines import Completion, LLMConfig, LLMStructured, MethodOu
 from nir_project.baselines.runner import (
     SweepConfig,
     independence,
-    iter_tasks,
+    iter_jobs,
     run_sweep,
     summarize,
     write_results,
@@ -32,16 +32,24 @@ SWEEP = ROOT / "configs" / "sweep_llm.yaml"
 
 
 class ReferenceMethod:
-    """Answers with the reference itself: recall 1, nothing false."""
+    """Answers with the reference itself: recall 1, nothing false.
+
+    The task does not carry the reference, so the oracle looks it up by the instance label.
+    """
 
     name = "oracle"
     model_family = "oracle"
+
+    def __init__(self) -> None:
+        self.refs = {
+            j.instance.label: reference_graph(j.instance) for j in iter_jobs(FAMILIES, (1,))
+        }
 
     def params(self) -> Mapping[str, Any]:
         return {"kind": "reference", "nested": {"a": 1}}
 
     def predict(self, task: Task) -> MethodOutput:
-        ref = reference_graph(task.instance)
+        ref = self.refs[task.package.label]
         edges = tuple(
             Edge(e.src, e.dst, "mandatory", e.basis, e.sources)
             for e in ref.edges
@@ -56,7 +64,7 @@ class ReferenceMethod:
 
 class FailingMethod(ReferenceMethod):
     def predict(self, task: Task) -> MethodOutput:
-        if task.instance.family.name == "monolithic_floor":
+        if task.package.family == "monolithic_floor":
             raise RuntimeError("API down")
         return super().predict(task)
 
@@ -91,14 +99,25 @@ def _cfg(**kw: Any) -> SweepConfig:
 def test_sweep_config_reads_the_committed_file() -> None:
     cfg = SweepConfig.from_yaml(SWEEP)
     assert cfg.method == "llm-structured"
-    assert cfg.allowed_codes == ("no_source",)
     assert all(p.exists() for p in ((ROOT / f) for f in cfg.families))
 
 
 def test_tasks_cover_every_instance_and_seed() -> None:
-    tasks = list(iter_tasks(FAMILIES, (1, 2, 3)))
-    assert len(tasks) == (8 + 1) * 3
-    assert len({(t.instance.label, t.package.seed) for t in tasks}) == len(tasks)
+    jobs = list(iter_jobs(FAMILIES, (1, 2, 3)))
+    assert len(jobs) == (8 + 1) * 3
+    assert len({(j.instance.label, j.task.package.seed) for j in jobs}) == len(jobs)
+
+
+def test_task_does_not_carry_the_reference() -> None:
+    # A method sees only the package and a reduced family file: no instance with its reference
+    # relations, no requires / produces the reference is built from.
+    task = next(
+        j for j in iter_jobs(FAMILIES, (1,)) if j.instance.family.name == "monolithic_floor"
+    ).task
+    assert not hasattr(task, "instance")
+    ops = task.meta["operations"]
+    assert ops and all(not {"requires", "requires_if", "produces"} & set(op) for op in ops)
+    assert any("schedule_row" in op for op in ops)  # what a template baseline may read
 
 
 def test_independence_counts_parallel_pairs() -> None:
@@ -108,12 +127,22 @@ def test_independence_counts_parallel_pairs() -> None:
     assert independence(ref, chained) == (1, 0)
 
 
+def test_independence_leaves_out_pairs_of_undecided_order() -> None:
+    # a->b mandatory, b->c unknown, d free: a-c and b-c are not settled as independent,
+    # so only the three pairs with d count.
+    ref = Graph(frozenset("abcd"), (Edge("a", "b"), Edge("b", "c", "unknown")))
+    assert independence(ref, ref) == (3, 3)
+    with_d = Graph(frozenset("abcd"), (Edge("a", "b"), Edge("c", "d")))
+    assert independence(ref, with_d) == (3, 2)
+
+
 def test_sweep_logs_child_runs_and_scores_the_oracle(settings: Settings) -> None:
     cfg = _cfg()
     parent_id, items = run_sweep(cfg, ReferenceMethod(), settings, SWEEP, log=lambda _: None)
     assert len(items) == 9 * 2
     assert all(i.metrics["recall"] == 1.0 and i.metrics["fp"] == 0 for i in items)
-    assert all(i.metrics["independence_kept"] == 1.0 and i.metrics["valid"] == 1.0 for i in items)
+    assert all(i.metrics["independence_kept"] == 1.0 for i in items)
+    assert all(i.metrics["structurally_valid"] == i.metrics["justified"] == 1.0 for i in items)
 
     runs = mlflow.search_runs(
         experiment_names=[settings.mlflow_experiment_name],
@@ -167,8 +196,57 @@ def test_tables_carry_commit_config_seed_and_run_id(settings: Settings, tmp_path
     assert families == ["flat_roof", "monolithic_floor", "macro"]
 
 
+def test_validity_separates_structure_from_justification(settings: Settings) -> None:
+    # L1 has no documents: a usable graph whose edges have no source is structurally valid
+    # but not justified. A cycle makes it structurally invalid.
+    edges = [("ROOF.VAPOR", "ROOF.INSUL"), ("ROOF.INSUL", "ROOF.INSUL_ACCEPT")]
+    for cycle, structural in ((False, 1.0), (True, 0.0)):
+        rels = edges + ([("ROOF.INSUL_ACCEPT", "ROOF.VAPOR")] if cycle else [])
+        text = json.dumps(
+            {"relations": [{"from": a, "to": b, "basis": ["object_state"]} for a, b in rels]}
+        )
+        method = LLMStructured(LLMConfig(), FakeClient(text))
+        _, items = run_sweep(
+            _cfg(families=FAMILIES[:1], seeds=(1,)),
+            method,
+            settings,
+            SWEEP,
+            limit=1,
+            log=lambda _: None,
+        )
+        m = items[0].metrics
+        assert (m["structurally_valid"], m["justified"]) == (structural, 0.0)
+
+
+def test_rescore_command_reproduces_the_metrics(
+    settings: Settings, capsys: pytest.CaptureFixture[str]
+) -> None:
+    from nir_project.verifier.__main__ import main as verifier_main
+
+    text = json.dumps(
+        {"relations": [{"from": "ROOF.VAPOR", "to": "ROOF.INSUL", "basis": ["object_state"]}]}
+    )
+    method = LLMStructured(LLMConfig(), FakeClient(text))
+    _, items = run_sweep(
+        _cfg(families=FAMILIES[:1], seeds=(1,)),
+        method,
+        settings,
+        SWEEP,
+        limit=1,
+        log=lambda _: None,
+    )
+    item = items[0]
+    assert item.rescore.startswith("python -m nir_project.verifier graph ")
+    args = item.rescore.split()[3:]
+    verifier_main([*args, "--json", "--sources", str(ROOT / "data" / "sources.yaml")])
+    result = json.loads(capsys.readouterr().out)
+    assert [result["metrics"][k] for k in ("tp", "fp", "fn")] == [
+        item.metrics[k] for k in ("tp", "fp", "fn")
+    ]
+
+
 def test_llm_method_reports_cost_and_artifacts() -> None:
-    task = next(iter_tasks(FAMILIES[:1], (1,)))
+    task = next(iter_jobs(FAMILIES[:1], (1,))).task
     method = LLMStructured(LLMConfig(), FakeClient(json.dumps({"relations": []})))
     out = method.predict(task)
     assert out.cost["prompt_tokens"] == 10 and out.cost["completion_tokens"] == 5
