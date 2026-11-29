@@ -297,6 +297,15 @@ def test_unknown_in_reference_is_not_a_false_positive() -> None:
     assert m.fp_full == 1  # the sensitivity score keeps the unmasked count
 
 
+def test_pair_implied_through_a_reference_unknown_is_masked() -> None:
+    # A->B confirmed, B->E unknown: if B->E turns out mandatory, A<E follows, so A<E is as
+    # undecided as B<E itself - the same as a pair implied through an unconfirmed edge.
+    ref = graph(hard("A", "B"), Edge("B", "E", "unknown"))
+    m = compute_metrics(ref, graph(hard("A", "B"), hard("A", "E")))
+    assert (m.tp, m.fp, m.fn) == (1, 0, 0)
+    assert m.masked_pairs == 2 and m.masked_predicted == 1  # B<E and A<E
+
+
 def test_unknown_in_reference_yields_to_a_confirmed_reverse_order() -> None:
     ref = graph(hard("B", "C"), hard("C", "A"), Edge("A", "B", "unknown"))
     m = compute_metrics(ref, graph(hard("A", "B"), ops="C"))

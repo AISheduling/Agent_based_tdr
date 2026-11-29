@@ -7,7 +7,10 @@ pairs whose obligation is not established (ADR 0001, "Неподтверждён
 * `R_full` - closure of every mandatory reference edge (active conditionals arrive as mandatory);
 * `R_conf` - closure of the confirmed ones: `status: source_checked`, or no status at all
   (a hand-built graph);
-* `U` - `R_full - R_conf` plus the pairs of reference `unknown` edges;
+* `R_poss` - closure of the mandatory and the `unknown` reference edges: everything that may turn
+  out to be mandatory;
+* `U` - `R_poss - R_conf`: pairs whose obligation is not established, including the pairs that
+  would follow through an unconfirmed or an `unknown` edge;
 * mask `M` - `U` and its reverse, minus every pair that `R_conf` orders either way round.
 
 TP = |P & R_conf|, FN = |R_conf - P|, FP = |P - R_conf - M|; a masked pair gives nothing.
@@ -43,7 +46,7 @@ class Metrics:
     fp_on_non_relation: int  # false pairs that contradict a confirmed independence
     fp_on_preferred: int  # false pairs that promote a reference `preferred` to mandatory
     unknown_pairs: int  # unknown pairs the answer does not also assert (never counted as FP)
-    masked_pairs: int  # reference pairs whose obligation is not established (|U| outside R_conf)
+    masked_pairs: int  # reference pairs whose obligation is not established (U outside R_conf)
     masked_predicted: int  # answer pairs that fall into the mask: neither TP nor FP
     cyclic: bool  # the answer's mandatory edges form a cycle: no TP is credited
     tp_full: int  # the same counts against the full reference, no mask (sensitivity)
@@ -101,8 +104,11 @@ def compute_metrics(
         for e in reference.edges
         if e.type == "mandatory" and _confirmed(e) and e.src in vocab and e.dst in vocab
     )
+    # unknown edges may turn out mandatory: their pairs, and the pairs that would follow through
+    # them, are as undecided as the pairs of an unconfirmed edge
+    r_poss = transitive_closure(_pairs(reference, vocab) + _pairs(reference, vocab, "unknown"))
     settled = r_conf | _reverse(r_conf)
-    undecided = ((r_full - r_conf) | set(_pairs(reference, vocab, "unknown"))) - settled
+    undecided = r_poss - settled
     mask = (undecided | _reverse(undecided)) - settled
 
     answer_pairs = _pairs(predicted, allowed)
