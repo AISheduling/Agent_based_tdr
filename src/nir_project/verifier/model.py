@@ -57,6 +57,7 @@ class Operation:
     id: str
     name: str = ""
     kind: str = ""
+    zone: str = ""
     requires: tuple[str, ...] = ()
     requires_if: Mapping[str, tuple[str, ...]] = field(default_factory=dict)
     produces: tuple[str, ...] = ()
@@ -187,6 +188,7 @@ def _operation(raw: Any) -> Operation:
         id=oid,
         name=str(raw.get("name", "")),
         kind=str(raw.get("kind", "")),
+        zone=str(raw.get("zone", "")),
         requires=_tuple(raw.get("requires"), f"{oid}.requires"),
         requires_if={str(p): _tuple(s, f"{oid}.requires_if.{p}") for p, s in requires_if.items()},
         produces=_tuple(raw.get("produces"), f"{oid}.produces"),
