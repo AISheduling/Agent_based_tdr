@@ -1,0 +1,11 @@
+# L1: structured LLM baseline. One call per package, no documents, no verifier feedback.
+# Model names change: deepseek-chat / deepseek-reasoner are deprecated by DeepSeek.
+name: llm-structured
+model: deepseek-flash
+temperature: 0.0
+max_tokens: 8000
+json_mode: true
+retries_on_blank: 2
+extra_body:
+  thinking:
+    type: disabled
