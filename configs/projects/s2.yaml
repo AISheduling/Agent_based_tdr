@@ -1,0 +1,8 @@
+# Small project for the first measurements: two sections of different height,
+# roofs with and without a levelling screed.
+name: s2
+sections:
+  - floors: 2
+    roof: {screed: true}
+  - floors: 1
+    roof: {}
