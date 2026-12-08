@@ -22,6 +22,8 @@ data/*
 !data/families/
 # база правил проекта (ADR 0002): межобъектные правила
 !data/rules/
+# каталог сметных названий (ADR 0002): вход генератора сметы
+!data/catalog/
 mlflow.db
 mlruns/
 mlartifacts/

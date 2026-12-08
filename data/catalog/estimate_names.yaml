@@ -1,0 +1,342 @@
+# Каталог сметных названий (ADR 0002: вход метода — смета со сметными названиями).
+#
+# Для каждого типа работ — 1–3 названия так, как работа записана в смете или ведомости объёмов
+# работ, с источником. Названия пишутся вручную по ГЭСН / ТТК, не генерируются моделью, которая
+# потом выполняет привязку (иначе результат завышен — совет руководителя).
+#
+# Поля:
+#   type       — тип работы из семейства (не менять);
+#   canonical  — каноническое название типа: его видит метод как описание типа (не менять);
+#   kind       — work / control / safety (не менять);
+#   in_estimate — true: у работы есть сметная позиция; false: в смете её обычно нет
+#                 (приёмки, контроль) — такие работы скрывает свойство «Работы не в смете»;
+#                 null — ещё не решено;
+#   names      — сметные названия; пусто, пока не заполнено.
+#
+# Пример заполненной записи (ГЭСН нужно сначала добавить в data/sources.yaml):
+#   - type: ROOF.VAPOR
+#     ...
+#     in_estimate: true
+#     names:
+#       - name: "<название работы так, как оно записано в расценке или ведомости>"
+#         source: SRC.GESN_12        # id источника из data/sources.yaml
+#         locator: "<номер расценки>"
+#
+# Неоднозначные названия (свойство генератора) — одинаковое name у разных типов, например
+# «Очистка основания» у FLR.BASE_CLEAN и ROOF.BASE_CLEAN.
+
+types:
+
+  # ==== monolithic_floor: 39 типов ====
+  - type: FLR.AXES
+    canonical: "Разбивка осей стен на перекрытии"
+    kind: work
+    in_estimate: null
+    names: []
+  - type: FLR.LEVEL
+    canonical: "Нивелировка поверхности перекрытия"
+    kind: work
+    in_estimate: null
+    names: []
+  - type: FLR.LAYOUT
+    canonical: "Разметка положения стен и рисок рабочего положения опалубки по проекту"
+    kind: work
+    in_estimate: null
+    names: []
+  - type: FLR.BASE_CLEAN
+    canonical: "Очистка основания от грязи и мусора"
+    kind: work
+    in_estimate: null
+    names: []
+  - type: WALL.GUIDE_RAIL
+    canonical: "Укладка и выверка маячных реек по контуру стен, нанесение рисок"
+    kind: work
+    in_estimate: null
+    names: []
+  - type: WALL.FORMWORK_SIDE1
+    canonical: "Установка опалубки одной стороны стен на высоту этажа"
+    kind: work
+    in_estimate: null
+    names: []
+  - type: WALL.BRACKETS
+    canonical: "Монтаж кронштейнов"
+    kind: work
+    in_estimate: null
+    names: []
+  - type: WALL.PLATFORM
+    canonical: "Устройство рабочего настила"
+    kind: work
+    in_estimate: null
+    names: []
+  - type: WALL.FORMWORK_CHECK
+    canonical: "Проверка опалубки первой стороны и составление акта приёмки"
+    kind: control
+    in_estimate: null
+    names: []
+  - type: WALL.OPENING_FORMERS
+    canonical: "Монтаж проёмообразователей"
+    kind: work
+    in_estimate: null
+    names: []
+  - type: WALL.REINFORCEMENT_CLEAN
+    canonical: "Очистка арматуры от ржавчины"
+    kind: work
+    in_estimate: null
+    names: []
+  - type: WALL.OPENINGS_CLOSE
+    canonical: "Закрытие проёмов в перекрытии щитами или установка временного ограждения"
+    kind: safety
+    in_estimate: null
+    names: []
+  - type: WALL.REINFORCEMENT_MARK
+    canonical: "Разметка мелом мест установки каркасов на опалубке"
+    kind: work
+    in_estimate: null
+    names: []
+  - type: WALL.FRAME_INSTALL
+    canonical: "Установка арматурных каркасов, сеток и отдельных стержней с фиксаторами"
+    kind: work
+    in_estimate: null
+    names: []
+  - type: WALL.FRAME_WELDING
+    canonical: "Сварка вертикальных стыков каркасов"
+    kind: work
+    in_estimate: null
+    names: []
+  - type: WALL.EMBEDS
+    canonical: "Установка закладных деталей"
+    kind: work
+    in_estimate: null
+    names: []
+  - type: WALL.FRAME_ACCEPT
+    canonical: "Приёмка арматуры и закладных деталей по акту скрытых работ"
+    kind: control
+    in_estimate: null
+    names: []
+  - type: WALL.FORMWORK_SIDE2
+    canonical: "Установка опалубки второй стороны стен"
+    kind: work
+    in_estimate: null
+    names: []
+  - type: WALL.TIES
+    canonical: "Установка стяжек опалубки"
+    kind: work
+    in_estimate: null
+    names: []
+  - type: WALL.FORMWORK_ACCEPT
+    canonical: "Проверка опалубки стен перед бетонированием и составление акта"
+    kind: control
+    in_estimate: null
+    names: []
+  - type: WALL.CONCRETE_CHECK
+    canonical: "Входной контроль бетонной смеси (подвижность, осадка конуса)"
+    kind: control
+    in_estimate: null
+    names: []
+  - type: WALL.CONCRETE
+    canonical: "Подача, укладка и уплотнение бетонной смеси в стены"
+    kind: work
+    in_estimate: null
+    names: []
+  - type: WALL.CURING
+    canonical: "Уход за бетоном стен"
+    kind: work
+    in_estimate: null
+    names: []
+  - type: WALL.STRENGTH_LOAD
+    canonical: "Контроль прочности бетона стен для установки на них опалубки перекрытия"
+    kind: control
+    in_estimate: null
+    names: []
+  - type: WALL.STRENGTH_STRIP
+    canonical: "Контроль распалубочной прочности стен и разрешение производителя работ"
+    kind: control
+    in_estimate: null
+    names: []
+  - type: WALL.STRIP
+    canonical: "Демонтаж опалубки стен (отрыв домкратами)"
+    kind: work
+    in_estimate: null
+    names: []
+  - type: WALL.PLATFORM_REMOVE
+    canonical: "Снятие рабочего настила и демонтаж проёмообразователей"
+    kind: work
+    in_estimate: null
+    names: []
+  - type: SLAB.FORM_SUPPORTS
+    canonical: "Установка рам и стоек с домкратами"
+    kind: work
+    in_estimate: null
+    names: []
+  - type: SLAB.FORM_DECK
+    canonical: "Укладка продольных и поперечных балок, палубы; выверка отметок домкратами"
+    kind: work
+    in_estimate: null
+    names: []
+  - type: SLAB.FORM_CHECK
+    canonical: "Проверка опалубки перекрытия и составление акта приёмки"
+    kind: control
+    in_estimate: null
+    names: []
+  - type: SLAB.REBAR_INSTALL
+    canonical: "Укладка нижних и верхних арматурных сеток перекрытия с фиксаторами"
+    kind: work
+    in_estimate: null
+    names: []
+  - type: SLAB.REBAR_ACCEPT
+    canonical: "Приёмка арматуры перекрытия по акту скрытых работ"
+    kind: control
+    in_estimate: null
+    names: []
+  - type: SLAB.CONCRETE_CHECK
+    canonical: "Входной контроль бетонной смеси для перекрытия"
+    kind: control
+    in_estimate: null
+    names: []
+  - type: SLAB.CONCRETE
+    canonical: "Подача, укладка и уплотнение бетонной смеси в перекрытие"
+    kind: work
+    in_estimate: null
+    names: []
+  - type: SLAB.CURING
+    canonical: "Уход за бетоном перекрытия"
+    kind: work
+    in_estimate: null
+    names: []
+  - type: SLAB.STRENGTH_LOAD
+    canonical: "Контроль прочности бетона перекрытия для работ следующего этажа"
+    kind: control
+    in_estimate: null
+    names: []
+  - type: SLAB.STRENGTH_STRIP
+    canonical: "Контроль распалубочной прочности перекрытия и разрешение производителя работ"
+    kind: control
+    in_estimate: null
+    names: []
+  - type: SLAB.STRIP
+    canonical: "Демонтаж опалубки перекрытия (отрыв домкратами)"
+    kind: work
+    in_estimate: null
+    names: []
+  - type: SLAB.SUPPORTS_STRIP
+    canonical: "Демонтаж рам и стоек"
+    kind: work
+    in_estimate: null
+    names: []
+
+  # ==== flat_roof: 23 типов ====
+  - type: ROOF.PREP_ACCEPT
+    canonical: "Приёмка предшествующих работ (замоноличивание швов, воронки, компенсаторы, патрубки, анкеры)"
+    kind: control
+    in_estimate: null
+    names: []
+  - type: ROOF.LEVEL
+    canonical: "Нивелировка несущих плит и установка маяков"
+    kind: work
+    in_estimate: null
+    names: []
+  - type: ROOF.PARAPET_PLASTER
+    canonical: "Оштукатуривание стен и парапетов в местах примыканий (раствор М50, не менее 300 мм)"
+    kind: work
+    in_estimate: null
+    names: []
+  - type: ROOF.BASE_CLEAN
+    canonical: "Очистка, обеспыливание и просушка основания"
+    kind: work
+    in_estimate: null
+    names: []
+  - type: ROOF.PRIMER_VB
+    canonical: "Огрунтовка основания битумным праймером под пароизоляцию"
+    kind: work
+    in_estimate: null
+    names: []
+  - type: ROOF.VAPOR
+    canonical: "Устройство пароизоляции"
+    kind: work
+    in_estimate: null
+    names: []
+  - type: ROOF.INSUL
+    canonical: "Укладка плит теплоизоляции (швы шире 5 мм заполняют утеплителем)"
+    kind: work
+    in_estimate: null
+    names: []
+  - type: ROOF.INSUL_ACCEPT
+    canonical: "Контроль теплоизоляции (влажность ≤ 10 %) и акт скрытых работ"
+    kind: control
+    in_estimate: null
+    names: []
+  - type: ROOF.SCREED
+    canonical: "Устройство выравнивающей стяжки полосами между маяками, с температурно-усадочными швами"
+    kind: work
+    in_estimate: null
+    names: []
+  - type: ROOF.SCREED_READY
+    canonical: "Контроль прочности и влажности стяжки (ЦПС ≥ 50 кгс/см², влажность ≤ 5 %)"
+    kind: control
+    in_estimate: null
+    names: []
+  - type: ROOF.UPSTANDS
+    canonical: "Устройство наклонных бортиков 45° (высота ≥ 100 мм) у стен, шахт и парапетов"
+    kind: work
+    in_estimate: null
+    names: []
+  - type: ROOF.BASE_CHECK
+    canonical: "Проверка уклонов и ровности основания перед наклейкой (рейка 3 м, просвет ≤ 10 мм)"
+    kind: control
+    in_estimate: null
+    names: []
+  - type: ROOF.PRIMER
+    canonical: "Огрунтовка основания под кровельный ковёр"
+    kind: work
+    in_estimate: null
+    names: []
+  - type: ROOF.SCREED_JOINTS
+    canonical: "Заполнение швов стяжки герметиком и наклейка полосок Филизола 150–200 мм над швами"
+    kind: work
+    in_estimate: null
+    names: []
+  - type: ROOF.EJ_CURBS
+    canonical: "Устройство бортиков из лёгкого бетона по краям деформационного шва"
+    kind: work
+    in_estimate: null
+    names: []
+  - type: ROOF.EXPANSION_JOINT
+    canonical: "Устройство деформационного шва (минвата на компенсатор, выкружка из оцинковки, стеклоткань и Филизол насухо)"
+    kind: work
+    in_estimate: null
+    names: []
+  - type: ROOF.REINFORCE
+    canonical: "Дополнительные слои усиления в ендовах, у воронок, конька и в примыканиях"
+    kind: work
+    in_estimate: null
+    names: []
+  - type: ROOF.MEMBRANE_L1
+    canonical: "Наплавление нижнего слоя ковра (Филизол-Н), нахлёст 100 мм"
+    kind: work
+    in_estimate: null
+    names: []
+  - type: ROOF.L1_ACCEPT
+    canonical: "Освидетельствование нижнего слоя ковра (акт скрытых работ)"
+    kind: control
+    in_estimate: null
+    names: []
+  - type: ROOF.MEMBRANE_L2
+    canonical: "Наплавление верхнего слоя ковра (Филизол-К с крупнозернистой посыпкой)"
+    kind: work
+    in_estimate: null
+    names: []
+  - type: ROOF.FLASHING
+    canonical: "Закрепление верхнего края дополнительных слоёв, установка фартуков и обделка парапетов"
+    kind: work
+    in_estimate: null
+    names: []
+  - type: ROOF.DRAIN_CLAMP
+    canonical: "Заведение слоёв на водоприёмную чашу воронок и закрепление хомутом"
+    kind: work
+    in_estimate: null
+    names: []
+  - type: ROOF.ACCEPT
+    canonical: "Приёмка кровли — осмотр, акты скрытых работ на примыкания, акт приёмки"
+    kind: control
+    in_estimate: null
+    names: []
