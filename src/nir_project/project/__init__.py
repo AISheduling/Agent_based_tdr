@@ -47,8 +47,13 @@ from nir_project.project.rules import (
     load_rule_base,
     parse_cross_rules,
 )
+from nir_project.project.scoring import AddedScore, EstimateScore, StepScore, score_binding
 
 __all__ = [
+    "AddedScore",
+    "EstimateScore",
+    "StepScore",
+    "score_binding",
     "FLOOR_FAMILY",
     "ROOF_FAMILY",
     "AddedWork",
