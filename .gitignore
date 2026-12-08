@@ -20,6 +20,8 @@ data/*
 # корпус шаблонов (эталон): маленький текстовый, хранится в репозитории
 !data/sources.yaml
 !data/families/
+# база правил проекта (ADR 0002): межобъектные правила
+!data/rules/
 mlflow.db
 mlruns/
 mlartifacts/
