@@ -9,7 +9,6 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-import yaml
 
 from nir_project.project import (
     Binding,
@@ -19,7 +18,6 @@ from nir_project.project import (
     WorkBinding,
     build_project,
     generate_estimate,
-    load_catalog,
     load_config,
     load_families,
     load_rule_base,
@@ -49,8 +47,8 @@ def rules(families: dict[str, Any]) -> RuleBase:
 
 
 @pytest.fixture(scope="module")
-def generated(families: dict[str, Any]) -> Generated:
-    catalog = load_catalog(CATALOG, families)[0]
+def generated(families: dict[str, Any], blank_catalog_raw: dict[str, Any]) -> Generated:
+    catalog = parse_catalog(blank_catalog_raw, families)[0]
     project = build_project(load_config(S2), families)
     return generate_estimate(project, catalog, EstimateSettings(seed=1))
 
@@ -138,10 +136,9 @@ def test_unknown_pairs_are_reported_apart(rules: RuleBase, generated: Generated)
 
 
 def test_works_missing_from_the_estimate_are_added_back(
-    rules: RuleBase, families: dict[str, Any]
+    rules: RuleBase, families: dict[str, Any], blank_catalog_raw: dict[str, Any]
 ) -> None:
-    raw = yaml.safe_load(CATALOG.read_text(encoding="utf-8"))
-    data = copy.deepcopy(raw)
+    data = copy.deepcopy(blank_catalog_raw)
     next(e for e in data["types"] if e["type"] == "ROOF.INSUL_ACCEPT")["in_estimate"] = False
     catalog = parse_catalog(data, families)[0]
     project = build_project(load_config(S2), families)

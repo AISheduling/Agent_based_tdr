@@ -105,12 +105,15 @@ def generate_estimate(
         else:
             kept.append(op)
 
+    params_of = {o.id: o.instance.params for o in project.objects}
     named: list[tuple[ProjectOperation, str]] = []
     canonical = 0
     for op in kept:
         entry = catalog.entries[_type_of(op)]
         candidates = [
-            n.name for n in entry.names if settings.ambiguous_names or n.name not in shared
+            n.name
+            for n in entry.names
+            if n.fits(params_of[op.object]) and (settings.ambiguous_names or n.name not in shared)
         ]
         if candidates:
             named.append((op, rng.choice(candidates)))

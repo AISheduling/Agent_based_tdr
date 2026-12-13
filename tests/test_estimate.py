@@ -52,15 +52,13 @@ def s2(families: dict[str, Any]) -> Project:
 
 
 @pytest.fixture(scope="module")
-def raw_catalog() -> dict[str, Any]:
-    data = yaml.safe_load(CATALOG.read_text(encoding="utf-8"))
-    assert isinstance(data, dict)
-    return data
+def raw_catalog(blank_catalog_raw: dict[str, Any]) -> dict[str, Any]:
+    return blank_catalog_raw
 
 
 @pytest.fixture(scope="module")
-def catalog(families: dict[str, Any]) -> Catalog:
-    return load_catalog(CATALOG, families)[0]
+def catalog(families: dict[str, Any], raw_catalog: dict[str, Any]) -> Catalog:
+    return parse_catalog(raw_catalog, families)[0]
 
 
 def _edit(raw: dict[str, Any], type_: str, **fields: Any) -> dict[str, Any]:
@@ -128,7 +126,7 @@ def test_the_estimate_hides_the_types(s2: Project, catalog: Catalog) -> None:
     types = {b.type for b in g.truth.works.values() if b.type is not None}
     assert not [w for w in g.estimate.works if any(t in w.id or t in w.name for t in types)]
     assert all(w.path[0].startswith("Секция") for w in g.estimate.works)
-    assert g.canonical_names == len(ids)  # the template has no estimate names yet
+    assert g.canonical_names == len(ids)  # the blank catalog has no estimate names
 
 
 def test_the_order_depends_on_the_seed_only(s2: Project, catalog: Catalog) -> None:
@@ -233,3 +231,59 @@ def test_cli_refuses_a_broken_catalog(tmp_path: Path, monkeypatch: pytest.Monkey
     bad = tmp_path / "catalog.yaml"
     bad.write_text("types: []\n", encoding="utf-8")
     assert main([str(S2), "--catalog", str(bad), "--out-dir", str(tmp_path)]) == 2
+
+
+# --- names that hold only under some conditions ---------------------------------------------------
+
+OKLEECH = "Устройство пароизоляции: оклеечной в один слой"
+PROKLAD = "Устройство пароизоляции: прокладочной в один слой"
+
+
+def _vapour(raw: dict[str, Any], *, both: bool = True) -> dict[str, Any]:
+    names = [{**_name(OKLEECH), "when": {"bitumen_vapor_barrier": True}}]
+    if both:
+        names.append({**_name(PROKLAD), "when": {"bitumen_vapor_barrier": False}})
+    return _edit(raw, "ROOF.VAPOR", names=names)
+
+
+def test_a_name_follows_the_conditions_of_its_object(
+    families: dict[str, Any], raw_catalog: dict[str, Any]
+) -> None:
+    catalog, report = parse_catalog(_vapour(raw_catalog), families)
+    assert report.ok and "no_name_for_conditions" not in report.codes()
+    config = {
+        "name": "two-roofs",
+        "sections": [
+            {"floors": 1, "roof": {"bitumen_vapor_barrier": True}},
+            {"floors": 1, "roof": {"bitumen_vapor_barrier": False}},
+        ],
+    }
+    project = build_project(config, families)
+    for seed in range(5):
+        g = generate_estimate(project, catalog, EstimateSettings(seed=seed))
+        for w in g.estimate.works:
+            if g.truth.works[w.id].type == "ROOF.VAPOR":
+                bitumen = g.truth.conditions[g.truth.works[w.id].object]["bitumen_vapor_barrier"]
+                assert w.name == (OKLEECH if bitumen else PROKLAD)
+
+
+def test_a_condition_the_family_lacks_is_an_error(
+    families: dict[str, Any], raw_catalog: dict[str, Any]
+) -> None:
+    data = _edit(raw_catalog, "ROOF.VAPOR", names=[{**_name(OKLEECH), "when": {"skreed": True}}])
+    assert "unknown_condition" in parse_catalog(data, families)[1].codes("error")
+
+
+def test_a_variant_without_a_fitting_name_is_reported(
+    families: dict[str, Any], raw_catalog: dict[str, Any]
+) -> None:
+    report = parse_catalog(_vapour(raw_catalog, both=False), families)[1]
+    assert report.ok and "no_name_for_conditions" in report.codes("warning")
+
+
+def test_when_must_map_parameters_to_booleans(
+    families: dict[str, Any], raw_catalog: dict[str, Any]
+) -> None:
+    data = _edit(raw_catalog, "ROOF.VAPOR", names=[{**_name(OKLEECH), "when": {"screed": "yes"}}])
+    with pytest.raises(FormatError):
+        parse_catalog(data, families)
