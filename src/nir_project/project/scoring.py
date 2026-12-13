@@ -1,12 +1,19 @@
 """Scores of a method's binding against the true binding of an estimate (ADR 0002, «Метрики»).
 
 Both bindings go through the same `apply()`. Closures are taken on the full graphs, added works
-included, and only then restricted to the works of the estimate (ADR 0002, «Связь с ADR 0001»,
-p. 3); the restricted closures are scored by `compute_metrics` of ADR 0001, mask included.
+included, and then restricted to the works scored; the restricted closures are scored by
+`compute_metrics` of ADR 0001, mask included.
 
-* main      - pairs of estimate works;
-* cross     - the same for pairs whose works are on different true objects, plus the list of
-              direct cross-object edges (found, missed, false);
+* main          - pairs of the estimate works and of the works the reference adds by technology
+                  (acceptance, control, works priced inside another estimate item). An added work is
+                  the same node in both graphs when its object and type agree (`+<object>/<type>`),
+                  so a work the answer fails to add leaves its pairs missed. A work only the answer
+                  adds is not scored here: it usually stands for an estimate work the method did not
+                  recognise, and that error is scored once, by the pairs of that estimate work, by
+                  the type accuracy and by `added`; the order through it still counts;
+* main_estimate - pairs of estimate works only;
+* cross         - `main` for pairs whose works are on different true objects, plus the list of
+                  direct cross-object edges (found, missed, false);
 * added     - works added by technology, compared with the reference by (object, type);
 * steps     - accuracy of types, objects, object order and conditions, and the main score with
               one part of the method's binding replaced by the true one;
@@ -48,6 +55,7 @@ class StepScore:
 @dataclass(frozen=True)
 class EstimateScore:
     main: Metrics
+    main_estimate: Metrics
     cross: Metrics
     cross_found: tuple[Pair, ...]
     cross_missed: tuple[Pair, ...]
@@ -60,7 +68,11 @@ class EstimateScore:
     def flat(self) -> dict[str, float]:
         """Numbers for a results table or MLflow: main_*, cross_*, added_*, step_*, edits."""
         out: dict[str, float] = {}
-        for prefix, m in (("main", self.main), ("cross", self.cross)):
+        for prefix, m in (
+            ("main", self.main),
+            ("main_estimate", self.main_estimate),
+            ("cross", self.cross),
+        ):
             for k, v in m.as_dict().items():
                 out[f"{prefix}_{k}"] = float(v)
         out["cross_edges_found"] = len(self.cross_found)
@@ -130,6 +142,11 @@ def answer_view(answer: Applied, works: frozenset[str]) -> Graph:
 
 
 # --- parts of the score ---------------------------------------------------------------------------
+
+
+def _nodes(works: frozenset[str], *applied: Applied) -> frozenset[str]:
+    """The estimate works and every work the given graphs add by technology."""
+    return works | {w.id for a in applied for w in a.added}
 
 
 def _object_map(applied: Applied, truth: Binding) -> dict[str, str]:
@@ -239,11 +256,15 @@ def score_binding(
     works = frozenset(truth.works)
     reference = apply(rules, truth)
     answer = apply(rules, predicted)
-    ref_view = reference_view(reference, works)
-    ans_view = answer_view(answer, works)
+    nodes = _nodes(works, reference)
+    ref_view = reference_view(reference, nodes)
+    ans_view = answer_view(answer, nodes)
     main = compute_metrics(ref_view, ans_view, non_relations)
+    ref_estimate = reference_view(reference, works)
+    ans_estimate = answer_view(answer, works)
+    main_estimate = compute_metrics(ref_estimate, ans_estimate, non_relations)
 
-    objects = {w: b.object for w, b in truth.works.items()}
+    objects = {**_object_map(answer, truth), **_object_map(reference, truth)}
 
     def across(pair: Pair) -> bool:
         return objects[pair[0]] != objects[pair[1]]
@@ -255,20 +276,19 @@ def score_binding(
     added = _added(reference, answer, truth)
 
     type_acc, object_acc, order_acc, condition_acc = _accuracy(truth, predicted)
-    substituted = {
-        part: compute_metrics(
-            ref_view, answer_view(apply(rules, _substituted(truth, predicted, part)), works)
-        )
-        for part in STEPS
-    }
+    substituted = {}
+    for part in STEPS:
+        sub = apply(rules, _substituted(truth, predicted, part))
+        substituted[part] = compute_metrics(ref_view, answer_view(sub, nodes))
     return EstimateScore(
         main=main,
+        main_estimate=main_estimate,
         cross=cross,
         cross_found=tuple(sorted(ref_cross & ans_cross)),
         cross_missed=tuple(sorted(ref_cross - ans_cross)),
         cross_false=tuple(sorted(ans_cross - ref_cross)),
         added=added,
         steps=StepScore(type_acc, object_acc, order_acc, condition_acc, substituted),
-        edits=_edits(ref_view, ans_view, added),
+        edits=_edits(ref_estimate, ans_estimate, added),
         binding_issues=len(answer.report.errors),
     )

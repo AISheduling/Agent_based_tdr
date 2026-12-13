@@ -98,7 +98,9 @@ def test_an_unrecognised_work_is_added_back_and_the_types_step_explains_it(
 ) -> None:
     w = _work(generated, "ROOF.INSUL_ACCEPT", ROOF1)
     s = _score(rules, generated, _rebind(generated.truth, w, WorkBinding(None, ROOF1)))
+    # the work `apply()` adds in its place is not scored a second time
     assert s.main.fn > 0 and s.main.fp == 0
+    assert s.main_estimate.fn > 0 and s.main_estimate.fp == 0
     assert (s.added.fp, s.added.fp_in_estimate) == (1, 1)
     assert s.steps.type_accuracy < 1.0
     assert s.steps.substituted["types"].recall == 1.0
@@ -110,7 +112,9 @@ def test_a_wrong_yes_condition_shows_only_in_the_added_works(
     conditions = {o: dict(p) for o, p in generated.truth.conditions.items()}
     conditions[ROOF2]["screed"] = True
     s = _score(rules, generated, replace(generated.truth, conditions=conditions))
-    assert (s.main.fp, s.main.fn) == (0, 0)  # the order between estimate works is unchanged
+    # the order is unchanged: the three extra screed works show only in the added works
+    assert (s.main.fp, s.main.fn) == (0, 0)
+    assert (s.main_estimate.fp, s.main_estimate.fn) == (0, 0)
     assert (s.added.fp, s.added.fp_not_on_object) == (3, 3)  # three screed works on that roof
     assert s.steps.condition_accuracy < 1.0
     assert s.steps.substituted["conditions"].fp == 0
@@ -146,11 +150,13 @@ def test_works_missing_from_the_estimate_are_added_back(
     s = score_binding(rules, g.truth, g.truth)
     assert (s.added.tp, s.added.fp, s.added.fn) == (2, 0, 0)
     assert s.main.fp == 0 and s.main.fn == 0
+    # the pairs through the hidden works stay in the main score
+    assert s.main.tp == 2046 and s.main_estimate.tp < s.main.tp
 
 
 def test_flat_numbers_cover_every_part(rules: RuleBase, generated: Generated) -> None:
     flat = _score(rules, generated, generated.truth).flat()
-    for key in ("main_recall", "cross_fp", "cross_edges_found", "added_fp", "edits"):
+    for key in ("main_recall", "main_estimate_recall", "cross_fp", "added_fp", "edits"):
         assert key in flat
     assert flat["step_true_objects_recall"] == 1.0
 

@@ -57,6 +57,8 @@ SUMMARY_METRICS = (
     "main_precision",
     "main_fp_rate",
     "main_fp_budget_ok",
+    "main_estimate_recall",
+    "main_estimate_fp_rate",
     "cross_recall",
     "cross_fp",
     "cross_edges_false",
