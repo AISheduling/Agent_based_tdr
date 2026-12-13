@@ -21,7 +21,7 @@ from dataclasses import dataclass, field, replace
 from nir_project.project.binding import Applied, Binding, WorkBinding, apply
 from nir_project.project.rules import RuleBase
 from nir_project.verifier.closure import transitive_closure
-from nir_project.verifier.compare import CONFIRMED, Metrics, compute_metrics
+from nir_project.verifier.compare import CONFIRMED, Metrics, compute_metrics, is_confirmed
 from nir_project.verifier.model import Edge, Graph, Pair
 
 STEPS = ("types", "objects", "conditions")
@@ -101,7 +101,7 @@ def reference_view(reference: Applied, works: frozenset[str]) -> Graph:
         transitive_closure(
             (e.src, e.dst)
             for e in reference.edges
-            if e.type == "mandatory" and (e.status is None or e.status == CONFIRMED)
+            if e.type == "mandatory" and is_confirmed(e.status)
         ),
         works,
     )

@@ -26,7 +26,7 @@ from dataclasses import asdict, dataclass
 
 from nir_project.verifier.checks import Report, check_graph
 from nir_project.verifier.closure import find_cycle, transitive_closure
-from nir_project.verifier.model import Edge, Graph, Pair
+from nir_project.verifier.model import Graph, Pair
 
 FP_BUDGET = 0.02  # main metric: recall of mandatory pairs at FP / (TP + FP) <= 2%
 CONFIRMED = "source_checked"
@@ -69,8 +69,10 @@ class Verdict:
         return self.report.ok
 
 
-def _confirmed(edge: Edge) -> bool:
-    return edge.status is None or edge.status == CONFIRMED
+def is_confirmed(status: str | None) -> bool:
+    """A reference edge with this status counts as confirmed: `source_checked`, or no status
+    at all (a hand-built graph)."""
+    return status is None or status == CONFIRMED
 
 
 def _pairs(graph: Graph, allowed: frozenset[str], type_: str = "mandatory") -> list[Pair]:
@@ -111,7 +113,7 @@ def compute_metrics(
     r_conf = transitive_closure(
         (e.src, e.dst)
         for e in reference.edges
-        if e.type == "mandatory" and _confirmed(e) and e.src in vocab and e.dst in vocab
+        if e.type == "mandatory" and is_confirmed(e.status) and e.src in vocab and e.dst in vocab
     )
     # unknown edges may turn out mandatory: their pairs, and the pairs that would follow through
     # them, are as undecided as the pairs of an unconfirmed edge
