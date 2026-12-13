@@ -83,7 +83,8 @@ def test_the_catalog_template_covers_every_type(families: dict[str, Any]) -> Non
     catalog, report = load_catalog(CATALOG, families)
     assert report.ok, report.errors
     assert len(catalog.entries) == 62
-    assert {"in_estimate_unset", "no_names"} <= report.codes("warning")
+    # every type has in_estimate decided; a few types still have no estimate name
+    assert "in_estimate_unset" not in report.codes("warning")
 
 
 @pytest.mark.parametrize(
