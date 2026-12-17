@@ -1,0 +1,12 @@
+# Method 4, agent: the pipeline, then up to max_rounds rounds of a check of its own binding by
+# apply() (no reference) and new calls for the objects with problems or added works.
+# s2: 6 calls for the pipeline plus up to 5 per round.
+name: binding-agent
+method: agent
+method_config: configs/binding_llm.yaml
+include_rules: true
+max_rounds: 3
+projects:
+  - configs/projects/s2.yaml
+seeds: [1, 2, 3]
+stage: binding

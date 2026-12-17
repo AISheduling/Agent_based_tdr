@@ -11,8 +11,8 @@ One parent MLflow run per sweep, one child run per (project, seed). Tables go to
 `results/<sweep name>/`: `items.csv` (commit, config, project, seed, run id, metrics) and
 `summary.csv` (mean and stdev per project over seeds, then the macro mean over projects).
 
-Method `oracle` returns the true binding: the upper bound of the ladder (method 5). It is built
-by the runner, the only place that holds the truth. While the catalog has no estimate names, the
+Method `oracle` returns the true binding. It is built by the runner,
+the only place that holds the truth. While the catalog has no estimate names, the
 estimate carries canonical names, the run is tagged `catalog_incomplete` and its numbers are not
 measurements.
 """
@@ -76,15 +76,15 @@ SUMMARY_METRICS = (
 @dataclass(frozen=True)
 class SweepConfig:
     name: str
-    method: str  # lexical, llm-binding, oracle
+    method: str  # lexical, llm-binding, pipeline, agent, oracle
     projects: tuple[Path, ...]
     seeds: tuple[int, ...]
     method_config: Path | None = None
-    include_rules: bool = True  # llm-binding: put the rules into the prompt
+    include_rules: bool = True  # llm-binding, pipeline, agent: put the rules into the prompts
+    max_rounds: int = 3  # agent: rounds of the check and fixes
     ambiguous_names: bool | None = None  # None: as the project config says
     hide_missing: bool | None = None
     stage: str = "binding"
-    pr: str = ""
 
     @classmethod
     def from_yaml(cls, path: Path) -> SweepConfig:
@@ -97,10 +97,10 @@ class SweepConfig:
             seeds=tuple(int(s) for s in raw["seeds"]),
             method_config=Path(raw["method_config"]) if raw.get("method_config") else None,
             include_rules=bool(raw.get("include_rules", True)),
+            max_rounds=int(raw.get("max_rounds", 3)),
             ambiguous_names=raw.get("ambiguous_names"),
             hide_missing=raw.get("hide_missing"),
             stage=str(raw.get("stage", "binding")),
-            pr=str(raw.get("pr") or ""),
         )
 
 
@@ -239,7 +239,7 @@ def run_sweep(
     mlflow.set_tracking_uri(settings.mlflow_tracking_uri)
     mlflow.set_experiment(settings.mlflow_experiment_name)
     commit = current_commit()
-    tags = {"stage": cfg.stage, "model_family": method.model_family, "pr": cfg.pr, "commit": commit}
+    tags = {"stage": cfg.stage, "model_family": method.model_family, "commit": commit}
     method_params = _flat_params(method.params())
     jobs = list(iter_jobs(cfg, inputs))[:limit]
     incomplete = any(j.generated.canonical_names for j in jobs)
@@ -366,23 +366,43 @@ def write_results(
             )
 
 
-def build_method(cfg: SweepConfig, settings: Settings) -> BindingMethod:
+LLM_METHODS = ("llm-binding", "pipeline", "agent")
+
+
+def build_method(
+    cfg: SweepConfig, settings: Settings, inputs: Inputs | None = None
+) -> BindingMethod:
+    """The method of a sweep; the agent also needs the rule base to run `apply()` itself."""
     if cfg.method == "lexical":
         return LexicalBinding()
     if cfg.method == ORACLE:
         return Oracle()
-    if cfg.method == "llm-binding":
-        from nir_project.baselines.llm import LLMConfig, OpenAICompatibleClient
-        from nir_project.methods.llm_binding import LLMBinding
+    if cfg.method not in LLM_METHODS:
+        raise SystemExit(f"unknown method '{cfg.method}'")
 
-        if settings.model_api_key is None:
-            raise SystemExit("MODEL_API_KEY is not set (.env)")
-        llm_cfg = LLMConfig.from_yaml(cfg.method_config or Path("configs/binding_llm.yaml"))
-        client = OpenAICompatibleClient(
-            llm_cfg, settings.model_api_key.get_secret_value(), settings.model_base_url
-        )
+    from nir_project.baselines.llm import LLMConfig, OpenAICompatibleClient
+    from nir_project.methods.llm_binding import LLMBinding
+    from nir_project.methods.pipeline import AgentBinding, PipelineBinding
+
+    if settings.model_api_key is None:
+        raise SystemExit("MODEL_API_KEY is not set (.env)")
+    llm_cfg = LLMConfig.from_yaml(cfg.method_config or Path("configs/binding_llm.yaml"))
+    client = OpenAICompatibleClient(
+        llm_cfg, settings.model_api_key.get_secret_value(), settings.model_base_url
+    )
+    if cfg.method == "llm-binding":
         return LLMBinding(llm_cfg, client, include_rules=cfg.include_rules)
-    raise SystemExit(f"unknown method '{cfg.method}'")
+    if cfg.method == "pipeline":
+        return PipelineBinding(llm_cfg, client, include_rules=cfg.include_rules)
+    if inputs is None:
+        raise ValueError("the agent needs the rule base: pass the inputs")
+    return AgentBinding(
+        llm_cfg,
+        client,
+        inputs.rules,
+        include_rules=cfg.include_rules,
+        max_rounds=cfg.max_rounds,
+    )
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -414,7 +434,7 @@ def main(argv: list[str] | None = None) -> int:
         print(f"{len(jobs)} task(s)")
         return 0
 
-    method = build_method(cfg, settings)
+    method = build_method(cfg, settings, inputs)
     parent_id, items = run_sweep(cfg, method, inputs, settings, args.config, limit=args.limit)
     summary = summarize(items)
     out_dir = settings.results_dir / cfg.name

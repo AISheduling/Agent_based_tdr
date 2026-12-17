@@ -1,0 +1,9 @@
+# Method 1, classical: lexical binding, no LLM, on the real estimate: only works with
+# in_estimate true are rows; apply() adds the rest.
+name: binding-lexical-estimate
+method: lexical
+projects:
+  - configs/projects/s2.yaml
+seeds: [1, 2, 3]
+hide_missing: true  # the real estimate: only works with in_estimate true
+stage: binding

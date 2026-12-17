@@ -1,0 +1,8 @@
+# Method 5, upper bound, on the real estimate: the true binding through apply() and scoring.
+name: binding-oracle-estimate
+method: oracle
+projects:
+  - configs/projects/s2.yaml
+seeds: [1, 2, 3]
+hide_missing: true  # the real estimate: only works with in_estimate true
+stage: binding
