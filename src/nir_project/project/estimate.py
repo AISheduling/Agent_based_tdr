@@ -1,9 +1,12 @@
 """Estimate layer of the generator (ADR 0002, «Вход метода»): what a method sees, and the truth.
 
 A method gets the estimate: works with meaningless ids (`w17`) in random order, an estimate name
-from the catalog and the path in the work tree ("Секция 1 / Кровля / Кровельный ковёр и
-основание"). The true binding (type and object of every work, objects of every section, object
-conditions) is kept apart: the reference is `apply()` with it, and only the verifier sees it.
+from the catalog and the path in the work tree ("Секция 1 / Кровля"). The path ends with the
+object: the zone node under it ("Кровельный ковёр и основание") is named after the zone of the
+type, so it would tell the method part of the answer, and it is left out unless `zone_nodes` is
+set (an ablation: what the sections of an estimate give). The true binding (type and object of
+every work, objects of every section, object conditions) is kept apart: the reference is
+`apply()` with it, and only the verifier sees it.
 
 Objects and sections are named by their tree nodes: object "Секция 1 / Кровля", section
 "Секция 1".
@@ -29,7 +32,7 @@ PATH_SEP = " / "
 class EstimateWork:
     id: str  # w1, w2, ...: says nothing about the type
     name: str  # estimate name from the catalog
-    path: tuple[str, ...]  # section / object / zone
+    path: tuple[str, ...]  # section / object, and the zone with `zone_nodes`
 
 
 @dataclass(frozen=True)
@@ -43,6 +46,7 @@ class EstimateSettings:
     seed: int = 0
     ambiguous_names: bool = True  # allow one estimate name for types of different families
     hide_missing: bool = False  # «Работы не в смете»: leave out types with `in_estimate: false`
+    zone_nodes: bool = False  # end the path with the zone node ("Стены"), named after the type
 
 
 @dataclass(frozen=True)
@@ -55,6 +59,9 @@ class Generated:
     settings: EstimateSettings = field(default_factory=EstimateSettings)
 
 
+SETTINGS = ("seed", "ambiguous_names", "hide_missing", "zone_nodes")
+
+
 def object_node(op: ProjectOperation) -> str:
     """Tree node of the operation's object: "Секция 1 / Кровля"."""
     return PATH_SEP.join(op.path[:2])
@@ -65,22 +72,20 @@ def _type_of(op: ProjectOperation) -> str:
 
 
 def settings_from(config: Mapping[str, Any], **overrides: Any) -> EstimateSettings:
-    """`estimate: {seed, ambiguous_names, hide_missing}` of a project config; overrides that are
-    not None win."""
+    """`estimate: {seed, ambiguous_names, hide_missing, zone_nodes}` of a project config;
+    overrides that are not None win."""
     raw = config.get("estimate") or {}
     if not isinstance(raw, Mapping):
         raise FormatError("project config: 'estimate' must be a mapping")
-    values: dict[str, Any] = {
-        k: raw[k] for k in ("seed", "ambiguous_names", "hide_missing") if k in raw
-    }
+    values: dict[str, Any] = {k: raw[k] for k in SETTINGS if k in raw}
     values.update({k: v for k, v in overrides.items() if v is not None})
-    unknown = sorted(set(raw) - {"seed", "ambiguous_names", "hide_missing"})
+    unknown = sorted(set(raw) - set(SETTINGS))
     if unknown:
         raise FormatError(f"project config: unknown estimate setting(s) {unknown}")
     seed = values.get("seed", 0)
     if not isinstance(seed, int) or isinstance(seed, bool):
         raise FormatError(f"project config: estimate seed must be an integer, got {seed!r}")
-    for key in ("ambiguous_names", "hide_missing"):
+    for key in SETTINGS[1:]:
         if key in values and not isinstance(values[key], bool):
             raise FormatError(f"project config: estimate {key} must be true or false")
     return EstimateSettings(**values)
@@ -127,7 +132,7 @@ def generate_estimate(
     origin: dict[str, str] = {}
     for i, (op, name) in enumerate(named, start=1):
         wid = f"w{i}"
-        works.append(EstimateWork(wid, name, op.path))
+        works.append(EstimateWork(wid, name, op.path if settings.zone_nodes else op.path[:2]))
         bound[wid] = WorkBinding(_type_of(op), object_node(op))
         origin[wid] = op.id
 
@@ -170,6 +175,7 @@ def truth_dict(generated: Generated) -> dict[str, Any]:
             "seed": generated.settings.seed,
             "ambiguous_names": generated.settings.ambiguous_names,
             "hide_missing": generated.settings.hide_missing,
+            "zone_nodes": generated.settings.zone_nodes,
         },
         "canonical_names": generated.canonical_names,
         "works": {w: {"type": b.type, "object": b.object} for w, b in t.works.items()},

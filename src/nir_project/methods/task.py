@@ -83,9 +83,12 @@ class BindingMethod(Protocol):
     def predict(self, task: BindingTask) -> BindingOutput: ...
 
 
+OBJECT_LEVELS = 2  # the work tree: section / object, and a zone under the object or not
+
+
 def object_of_path(work: EstimateWork) -> str:
-    """The object node of a work read off its path: the path without its last level."""
-    return PATH_SEP.join(work.path[:-1])
+    """The object node of a work read off its path: its first two levels, section / object."""
+    return PATH_SEP.join(work.path[:OBJECT_LEVELS])
 
 
 def build_knowledge(rules: RuleBase, families_dir: Path) -> Knowledge:

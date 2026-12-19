@@ -134,6 +134,31 @@ def test_the_lexical_baseline_orders_objects_and_reads_conditions(task: BindingT
     assert b.conditions["Секция 2 / Кровля"]["screed"] is False
 
 
+def test_the_lexical_baseline_reads_objects_with_and_without_zone_nodes(inputs: Inputs) -> None:
+    project = build_project(load_config(S2), inputs.rules.families)
+    knowledge = build_knowledge(inputs.rules, FAMILIES)
+    objects = []
+    for zone_nodes in (False, True):
+        g = generate_estimate(
+            project, inputs.catalog, EstimateSettings(seed=2, zone_nodes=zone_nodes)
+        )
+        b = LexicalBinding().predict(BindingTask(g.estimate, knowledge)).binding
+        objects.append({w: wb.object for w, wb in b.works.items()})
+        assert objects[-1] == {w: wb.object for w, wb in g.truth.works.items()}
+    assert objects[0] == objects[1]
+
+
+def test_a_sweep_config_can_ask_for_zone_nodes(tmp_path: Path) -> None:
+    config = tmp_path / "sweep.yaml"
+    config.write_text(
+        "name: t\nmethod: lexical\nprojects: [configs/projects/s2.yaml]\nseeds: [1]\n"
+        "zone_nodes: true\n",
+        encoding="utf-8",
+    )
+    assert SweepConfig.from_yaml(config).zone_nodes is True
+    assert SweepConfig.from_yaml(LEXICAL_SWEEP).zone_nodes is None
+
+
 def test_the_object_family_resolves_an_ambiguous_name(
     inputs: Inputs, blank_catalog_raw: dict[str, Any]
 ) -> None:

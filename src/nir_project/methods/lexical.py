@@ -7,7 +7,7 @@
   only: its length would have to be tuned on the reference. In one object the family is the one
   whose types fit the works best in sum, and every type goes to at most one work, the best
   matching pairs first;
-* object - the path of the work without its last level;
+* object - the first two levels of the path, section / object;
 * order of objects in a section - by the number in the object's name; objects without a number
   go after the numbered ones;
 * conditions - true when a work of the object got a type the parameter switches on.

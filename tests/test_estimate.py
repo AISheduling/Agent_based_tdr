@@ -148,6 +148,29 @@ def test_objects_and_sections_are_tree_nodes(s2: Project, catalog: Catalog) -> N
     assert truth.conditions["Секция 1 / Кровля"]["screed"] is True
 
 
+def test_the_path_ends_with_the_object_unless_zone_nodes_are_asked_for(
+    s2: Project, catalog: Catalog
+) -> None:
+    plain = generate_estimate(s2, catalog, EstimateSettings(seed=1))
+    zoned = generate_estimate(s2, catalog, EstimateSettings(seed=1, zone_nodes=True))
+    for w in plain.estimate.works:  # the zone node is named after the type: a hint
+        assert " / ".join(w.path) == plain.truth.works[w.id].object
+    assert {len(w.path) for w in zoned.estimate.works} == {3}
+    assert {w.path[-1] for w in zoned.estimate.works} >= {"Стены", "Перекрытие"}
+    assert [w.path[:2] for w in zoned.estimate.works] == [w.path for w in plain.estimate.works]
+    assert zoned.truth == plain.truth  # the same estimate otherwise
+
+
+def test_no_two_works_of_one_object_share_a_name(families: dict[str, Any]) -> None:
+    # with the real catalog: without zone nodes nothing else tells such works apart
+    catalog = load_catalog(ROOT / "data" / "catalog" / "estimate_names.yaml", families)[0]
+    project = build_project(load_config(S2), families)
+    for seed in (1, 2, 3, 4, 5):
+        g = generate_estimate(project, catalog, EstimateSettings(seed=seed))
+        seen = [(w.path, w.name) for w in g.estimate.works]
+        assert len(seen) == len(set(seen))
+
+
 @pytest.mark.parametrize("seed", [0, 3, 42])
 def test_the_estimate_reference_is_the_project_reference_renamed(
     rules: RuleBase, s2: Project, catalog: Catalog, seed: int
@@ -208,6 +231,9 @@ def test_settings_come_from_the_config_and_flags_win() -> None:
     config = {"estimate": {"seed": 3, "hide_missing": True}}
     assert settings_from(config) == EstimateSettings(seed=3, hide_missing=True)
     assert settings_from(config, seed=9, hide_missing=None).seed == 9
+    assert settings_from({"estimate": {"zone_nodes": True}}).zone_nodes is True
+    with pytest.raises(FormatError):
+        settings_from({"estimate": {"zone_nodes": "yes"}})
     with pytest.raises(FormatError):
         settings_from({"estimate": {"sead": 1}})
     with pytest.raises(FormatError):

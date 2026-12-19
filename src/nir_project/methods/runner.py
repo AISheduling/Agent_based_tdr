@@ -84,6 +84,7 @@ class SweepConfig:
     max_rounds: int = 3  # agent: rounds of the check and fixes
     ambiguous_names: bool | None = None  # None: as the project config says
     hide_missing: bool | None = None
+    zone_nodes: bool | None = None
     stage: str = "binding"
 
     @classmethod
@@ -100,6 +101,7 @@ class SweepConfig:
             max_rounds=int(raw.get("max_rounds", 3)),
             ambiguous_names=raw.get("ambiguous_names"),
             hide_missing=raw.get("hide_missing"),
+            zone_nodes=raw.get("zone_nodes"),
             stage=str(raw.get("stage", "binding")),
         )
 
@@ -159,6 +161,7 @@ def iter_jobs(cfg: SweepConfig, inputs: Inputs) -> Iterator[Job]:
                 seed=seed,
                 ambiguous_names=cfg.ambiguous_names,
                 hide_missing=cfg.hide_missing,
+                zone_nodes=cfg.zone_nodes,
             )
             generated = generate_estimate(project, inputs.catalog, settings)
             work_of = {op: w for w, op in generated.origin.items()}

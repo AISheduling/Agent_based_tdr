@@ -64,6 +64,13 @@ def main(argv: list[str] | None = None) -> int:
         default=None,
         help="leave out works that usually have no estimate item (in_estimate: false)",
     )
+    parser.add_argument(
+        "--zone-nodes",
+        dest="zone_nodes",
+        action="store_true",
+        default=None,
+        help="end each path with the zone node (Стены, Перекрытие): a hint named after the type",
+    )
     parser.add_argument("--families", type=Path, default=DEFAULT_FAMILIES)
     parser.add_argument("--sources", type=Path, default=DEFAULT_SOURCES)
     parser.add_argument("--rules", type=Path, default=DEFAULT_RULES)
@@ -96,6 +103,7 @@ def main(argv: list[str] | None = None) -> int:
             seed=args.seed,
             ambiguous_names=args.ambiguous_names,
             hide_missing=args.hide_missing,
+            zone_nodes=args.zone_nodes,
         )
         project = build_project(config, families)
         generated = generate_estimate(project, catalog, settings)
