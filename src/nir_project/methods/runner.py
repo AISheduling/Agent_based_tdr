@@ -76,7 +76,7 @@ SUMMARY_METRICS = (
 @dataclass(frozen=True)
 class SweepConfig:
     name: str
-    method: str  # lexical, llm-binding, pipeline, agent, oracle
+    method: str  # lexical, embedding, llm-binding, pipeline, agent, oracle
     projects: tuple[Path, ...]
     seeds: tuple[int, ...]
     method_config: Path | None = None
@@ -375,6 +375,10 @@ def build_method(
     """The method of a sweep; the agent also needs the rule base to run `apply()` itself."""
     if cfg.method == "lexical":
         return LexicalBinding()
+    if cfg.method == "embedding":
+        from nir_project.methods.embedding import DEFAULT_CONFIG, EmbeddingBinding
+
+        return EmbeddingBinding.from_yaml(cfg.method_config or DEFAULT_CONFIG)
     if cfg.method == ORACLE:
         return Oracle()
     if cfg.method not in LLM_METHODS:

@@ -1,7 +1,7 @@
-"""Run every binding sweep: five methods, two estimate modes.
+"""Run every binding sweep: six methods, two estimate modes.
 
     uv run python scripts/run_all.py              # everything; methods 2-4 call the model
-    uv run python scripts/run_all.py --free       # only the oracle and lexical: no model calls
+    uv run python scripts/run_all.py --free       # oracle, lexical, embedding: no API calls
     uv run python scripts/run_all.py --limit 1    # the first (project, seed) of every sweep
     uv run python scripts/run_all.py --dry-run    # list the tasks, call nothing
 
@@ -17,14 +17,14 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-FREE = ("oracle", "lexical")
+FREE = ("oracle", "lexical", "embedding")  # no model API calls
 MODEL = ("llm", "pipeline", "agent")
 MODES = ("", "_estimate")  # all works; the real estimate (hide_missing)
 
 
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument("--free", action="store_true", help="only methods without the model")
+    ap.add_argument("--free", action="store_true", help="only methods without API calls")
     ap.add_argument("--limit", type=int, default=None, help="the first N tasks of every sweep")
     ap.add_argument("--dry-run", action="store_true", help="list the tasks, call nothing")
     args = ap.parse_args()

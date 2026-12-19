@@ -1,0 +1,10 @@
+# Method 1b, classical, on the real estimate: the lexical baseline with embedding similarity;
+# only works with in_estimate true are rows, apply() adds the rest.
+name: binding-embedding-estimate
+method: embedding
+method_config: configs/binding_embedding.yaml
+projects:
+  - configs/projects/s2.yaml
+seeds: [1, 2, 3]
+hide_missing: true  # the real estimate: only works with in_estimate true
+stage: binding

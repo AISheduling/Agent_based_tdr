@@ -41,6 +41,9 @@ NORMALIZATIONS = ("lemma", "prefix")
 WORD = re.compile(r"[а-яa-z]+")
 NUMBER = re.compile(r"\d+")
 
+# similarity of every work of one object to every type of the knowledge base
+Scorer = Callable[[Sequence[EstimateWork]], dict[tuple[str, str], float]]
+
 
 def _words(text: str) -> list[str]:
     return [w for w in WORD.findall(text.lower().replace("ё", "е")) if len(w) > 2]
@@ -119,23 +122,31 @@ class LexicalBinding:
     def _terms(self, text: str) -> list[str]:
         return lemmas(text) if self.normalize == "lemma" else stems(text, self.stem_length)
 
+    def _scorer(self, knowledge: Knowledge) -> Scorer:
+        """Similarity of each work of an object to each type: TF-IDF cosine of the names."""
+        tfidf = TfIdf((t.name for t in knowledge.types), self._terms)
+        type_vectors = {t.id: tfidf.vector(t.name) for t in knowledge.types}
+
+        def score(works: Sequence[EstimateWork]) -> dict[tuple[str, str], float]:
+            work_vectors = {w.id: tfidf.vector(w.name) for w in works}
+            return {
+                (w.id, t.id): TfIdf.cosine(work_vectors[w.id], type_vectors[t.id])
+                for w in works
+                for t in knowledge.types
+            }
+
+        return score
+
     def _assign(
         self,
         works: Sequence[EstimateWork],
         knowledge: Knowledge,
-        tfidf: TfIdf,
-        type_vectors: Mapping[str, Mapping[str, float]],
+        sim: Mapping[tuple[str, str], float],
     ) -> tuple[str | None, dict[str, str | None]]:
         """Family of one object and the type of each of its works."""
         by_family: dict[str, list[TypeView]] = defaultdict(list)
         for t in knowledge.types:
             by_family[t.family].append(t)
-        work_vectors = {w.id: tfidf.vector(w.name) for w in works}
-        sim = {
-            (w.id, t.id): TfIdf.cosine(work_vectors[w.id], type_vectors[t.id])
-            for w in works
-            for t in knowledge.types
-        }
 
         def fit(family: str) -> float:
             return sum(max(sim[(w.id, t.id)] for t in by_family[family]) for w in works)
@@ -159,8 +170,7 @@ class LexicalBinding:
 
     def predict(self, task: BindingTask) -> BindingOutput:
         knowledge = task.knowledge
-        tfidf = TfIdf((t.name for t in knowledge.types), self._terms)
-        type_vectors = {t.id: tfidf.vector(t.name) for t in knowledge.types}
+        score = self._scorer(knowledge)
 
         by_object: dict[str, list[EstimateWork]] = defaultdict(list)
         for w in task.estimate.works:
@@ -169,7 +179,7 @@ class LexicalBinding:
         works: dict[str, WorkBinding] = {}
         families: dict[str, str] = {}
         for obj, group in sorted(by_object.items()):
-            family, assigned = self._assign(group, knowledge, tfidf, type_vectors)
+            family, assigned = self._assign(group, knowledge, score(group))
             if family is not None:
                 families[obj] = family
             works.update({w: WorkBinding(t, obj) for w, t in assigned.items()})
