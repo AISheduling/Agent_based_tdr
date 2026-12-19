@@ -1,0 +1,11 @@
+# Method 3, pipeline, on the real estimate: one call for the structure, then one per object.
+# s2: 1 + 5 calls per estimate, 1 project x 3 seeds = 18 calls.
+name: binding-pipeline-estimate
+method: pipeline
+method_config: configs/binding_llm.yaml
+include_rules: true
+projects:
+  - configs/projects/s2.yaml
+seeds: [1, 2, 3]
+hide_missing: true  # the real estimate: only works with in_estimate true
+stage: binding

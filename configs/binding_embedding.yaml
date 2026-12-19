@@ -1,0 +1,5 @@
+# Embedding model of method 1b (classical baseline with embeddings). Runs locally on the CPU;
+# the first run downloads the model (~1.4 GB) into the Hugging Face cache. The revision is the
+# commit of the model on the hub, so every sweep uses the same weights (logged as model_commit).
+model: deepvk/USER-bge-m3
+revision: 0cc6cfe48e260fb0474c753087a69369e88709ae

@@ -1,0 +1,61 @@
+# Межобъектные правила (ADR 0002, раздел «Правила базы знаний»).
+#
+# Правило соединяет внешний выход нижнего объекта с внешним входом верхнего:
+#   composed_of: [<связь «работа -> OUT.*» нижнего семейства>, <связь «EXT.* -> работа» верхнего>]
+# и даёт связь «работа нижнего объекта -> работа верхнего» с границей scope.
+#
+# from / to — типы работ; они обязаны совпадать с концами связей из composed_of.
+# status и sources здесь относятся только к утверждению, что выход и вход — одно состояние.
+# Основание, источники и статус правила складываются из двух частей и этого утверждения;
+# статус — самый слабый из трёх. Если утверждение ничего не добавляет, status и sources не пишутся.
+#
+# scope: object_above — правило действует между объектом и объектом непосредственно над ним
+# в той же секции. Между секциями правил нет.
+#
+# id — L-R<k>: не перенумеровывается, номер удалённого правила не используется повторно.
+
+rules:
+  # Этаж -> этаж: обе стороны — СП 435 п. 10.5
+  - id: L-R01
+    from: SLAB.STRENGTH_LOAD
+    to: FLR.AXES
+    type: mandatory
+    scope: object_above
+    composed_of: [F1-X08, F1-X01]
+  - id: L-R02
+    from: SLAB.STRENGTH_LOAD
+    to: FLR.LEVEL
+    type: mandatory
+    scope: object_above
+    composed_of: [F1-X08, F1-X02]
+  - id: L-R03
+    from: SLAB.STRENGTH_LOAD
+    to: FLR.BASE_CLEAN
+    type: mandatory
+    scope: object_above
+    composed_of: [F1-X08, F1-X03]
+
+  #Верхний этаж -> кровля: приравнивание выхода и входа — экспертное допущение
+  - id: L-R04
+    from: SLAB.STRENGTH_LOAD
+    to: ROOF.PREP_ACCEPT
+    type: mandatory
+    scope: object_above
+    composed_of: [F1-X08, F2-X01]
+    status: expert_needed
+    sources: &floor_to_roof
+      - source: SRC.EXPERT
+        locator: null
+        note: >-
+          готовность основания кровли (ТТК кровли п. 2.1) приравнена к прочности перекрытия
+          для работ следующего этажа (СП 435 п. 10.5): работы этажа нагружают перекрытие
+          сильнее кровельных, просушка основания — отдельная работа ROOF.BASE_CLEAN.
+          ТТК кровли написана для сборных плит покрытия, у нас покрытие монолитное.
+  - id: L-R05
+    from: SLAB.STRENGTH_LOAD
+    to: ROOF.LEVEL
+    type: mandatory
+    scope: object_above
+    composed_of: [F1-X08, F2-X02]
+    status: expert_needed
+    sources: *floor_to_roof

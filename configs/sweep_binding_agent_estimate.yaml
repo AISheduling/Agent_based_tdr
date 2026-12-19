@@ -1,0 +1,12 @@
+# Method 4, agent, on the real estimate: the pipeline, then up to max_rounds rounds of its own
+# check by apply() (no reference). In the first round every object has added works.
+name: binding-agent-estimate
+method: agent
+method_config: configs/binding_llm.yaml
+include_rules: true
+max_rounds: 3
+projects:
+  - configs/projects/s2.yaml
+seeds: [1, 2, 3]
+hide_missing: true  # the real estimate: only works with in_estimate true
+stage: binding

@@ -93,23 +93,25 @@ def enumerate_instances(family: Family) -> list[Instance]:
     ]
 
 
-def reference_graph(instance: Instance) -> Graph:
-    """The reference of an instance as a graph.
+def relation_edge(r: Relation) -> Edge:
+    """A reference relation in force as a graph edge.
 
-    Active `conditional` relations are in force, so they become `mandatory` edges here;
+    An active `conditional` relation is in force, so it becomes a `mandatory` edge;
     `preferred` and `unknown` keep their type and stay out of the closure. The status is kept:
     the main score uses only confirmed (`source_checked`) edges.
     """
-    edges = tuple(
-        Edge(
-            src=r.src,
-            dst=r.dst,
-            type="mandatory" if r.type == "conditional" else r.type,
-            basis=r.basis,
-            sources=r.sources,
-            id=r.id,
-            status=r.status,
-        )
-        for r in instance.relations
+    return Edge(
+        src=r.src,
+        dst=r.dst,
+        type="mandatory" if r.type == "conditional" else r.type,
+        basis=r.basis,
+        sources=r.sources,
+        id=r.id,
+        status=r.status,
     )
+
+
+def reference_graph(instance: Instance) -> Graph:
+    """The reference of an instance as a graph (see `relation_edge`)."""
+    edges = tuple(relation_edge(r) for r in instance.relations)
     return Graph(operations=instance.operation_ids, edges=edges)
