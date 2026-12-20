@@ -21,12 +21,12 @@ The same counts against `R_full` without a mask are reported as `*_full` (sensit
 
 from __future__ import annotations
 
-from collections.abc import Iterable, Sequence
+from collections.abc import Callable, Iterable, Sequence
 from dataclasses import asdict, dataclass
 
 from nir_project.verifier.checks import Report, check_graph
 from nir_project.verifier.closure import find_cycle, transitive_closure
-from nir_project.verifier.model import Edge, Graph, Pair
+from nir_project.verifier.model import Graph, Pair
 
 FP_BUDGET = 0.02  # main metric: recall of mandatory pairs at FP / (TP + FP) <= 2%
 CONFIRMED = "source_checked"
@@ -69,8 +69,10 @@ class Verdict:
         return self.report.ok
 
 
-def _confirmed(edge: Edge) -> bool:
-    return edge.status is None or edge.status == CONFIRMED
+def is_confirmed(status: str | None) -> bool:
+    """A reference edge with this status counts as confirmed: `source_checked`, or no status
+    at all (a hand-built graph)."""
+    return status is None or status == CONFIRMED
 
 
 def _pairs(graph: Graph, allowed: frozenset[str], type_: str = "mandatory") -> list[Pair]:
@@ -91,8 +93,17 @@ def _ratio(num: int, den: int, empty: float) -> float:
 
 
 def compute_metrics(
-    reference: Graph, predicted: Graph, non_relations: Sequence[Pair] = ()
+    reference: Graph,
+    predicted: Graph,
+    non_relations: Sequence[Pair] = (),
+    scope: Callable[[Pair], bool] | None = None,
 ) -> Metrics:
+    """Closure scores of `predicted` against `reference`.
+
+    `scope` keeps only some pairs in the score (e.g. pairs across objects). It applies after the
+    closures and the mask are computed on the whole graphs, so a pair out of scope still orders
+    the pairs in scope.
+    """
     vocab = reference.operations
     # An answer edge counts only if both ends are operations the answer lists and the
     # vocabulary knows: `check_graph` rejects every other edge, and the score must agree.
@@ -102,7 +113,7 @@ def compute_metrics(
     r_conf = transitive_closure(
         (e.src, e.dst)
         for e in reference.edges
-        if e.type == "mandatory" and _confirmed(e) and e.src in vocab and e.dst in vocab
+        if e.type == "mandatory" and is_confirmed(e.status) and e.src in vocab and e.dst in vocab
     )
     # unknown edges may turn out mandatory: their pairs, and the pairs that would follow through
     # them, are as undecided as the pairs of an unconfirmed edge
@@ -115,6 +126,13 @@ def compute_metrics(
     cyclic = find_cycle(answer_pairs) is not None
     pred = transitive_closure(answer_pairs)
 
+    if scope is not None:
+        r_full = {p for p in r_full if scope(p)}
+        r_conf = {p for p in r_conf if scope(p)}
+        undecided = {p for p in undecided if scope(p)}
+        mask = {p for p in mask if scope(p)}
+        pred = {p for p in pred if scope(p)}
+
     tp: set[Pair] = set() if cyclic else pred & r_conf
     fp = pred - r_conf - mask
     fn = r_conf - tp
@@ -123,7 +141,7 @@ def compute_metrics(
     fn_full = r_full - tp_full
 
     # a pair the answer also asserts as mandatory is not an abstention
-    unknown = set(_pairs(predicted, allowed, "unknown")) - pred
+    unknown = {p for p in _pairs(predicted, allowed, "unknown") if scope is None or scope(p)} - pred
     declared = unknown | _reverse(unknown)
     preferred_ref = set(_pairs(reference, vocab, "preferred"))
     independent = {p for a, b in non_relations for p in ((a, b), (b, a))}

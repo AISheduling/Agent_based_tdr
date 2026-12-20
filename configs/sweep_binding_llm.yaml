@@ -1,0 +1,10 @@
+# Method 2, L1: one LLM call per estimate returns the binding. 2 projects x 5 seeds = 10 calls.
+name: binding-llm
+method: llm-binding
+method_config: configs/binding_llm.yaml
+include_rules: true
+projects:
+  - configs/projects/s2.yaml
+  - configs/projects/s3x3.yaml
+seeds: [1, 2, 3, 4, 5]
+stage: binding

@@ -1,0 +1,10 @@
+# Larger project: three sections of three floors; the roofs differ in every condition
+# (levelling screed, bitumen vapour barrier, expansion joint).
+name: s3x3
+sections:
+  - floors: 3
+    roof: {screed: true}
+  - floors: 3
+    roof: {screed: true, expansion_joint: true}
+  - floors: 3
+    roof: {bitumen_vapor_barrier: true}
