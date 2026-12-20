@@ -5,5 +5,6 @@ method: embedding
 method_config: configs/binding_embedding.yaml
 projects:
   - configs/projects/s2.yaml
-seeds: [1, 2, 3]
+  - configs/projects/s3x3.yaml
+seeds: [1, 2, 3, 4, 5]
 stage: binding

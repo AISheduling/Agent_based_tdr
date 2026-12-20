@@ -3,7 +3,7 @@
 name: llm-binding
 model: deepseek-flash
 temperature: 0.0
-max_tokens: 8000
+max_tokens: 32000  # L1 answers ~27 tokens a work: s3x3 has 411 works (~11k); the model allows 384k
 json_mode: true
 retries_on_blank: 2
 extra_body:

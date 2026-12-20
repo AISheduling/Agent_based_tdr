@@ -243,7 +243,7 @@ def test_an_unreadable_answer_gives_an_empty_binding(generated: Generated) -> No
 
 def test_the_sweep_config_reads_the_committed_file() -> None:
     cfg = SweepConfig.from_yaml(LEXICAL_SWEEP)
-    assert cfg.method == "lexical" and cfg.seeds == (1, 2, 3)
+    assert cfg.method == "lexical" and cfg.seeds == (1, 2, 3, 4, 5)
 
 
 def test_jobs_cover_every_project_and_seed(inputs: Inputs) -> None:
